@@ -32,16 +32,44 @@ static void notify(const char *msg) {
     sceKernelSendNotificationRequest(0, &req, sizeof(req), 0);
 }
 
-static int table_callback(void *db_ptr, int argc, char **argv, char **col_name) {
+static int hid_count = 0;
+static int unhid_count = 0;
+
+static int toggle_callback(void *db_ptr, int argc, char **argv, char **col_name) {
     sqlite3 *db = (sqlite3 *)db_ptr;
     if (argc > 0 && argv[0]) {
-        char sql[1024];
-        snprintf(sql, sizeof(sql),
-            "UPDATE %s SET visible = 0 WHERE titleId IN ("
+        const char *table = argv[0];
+        char query[512];
+        sqlite3_stmt *stmt;
+
+        snprintf(query, sizeof(query),
+            "SELECT visible FROM %s WHERE titleId IN ("
             "'PPSA03420','PPSA04264','PPSA01721','PPSA04263',"
-            "'CUSA00419','CUSA00411');",
-            argv[0]);
-        sqlite3_exec(db, sql, NULL, NULL, NULL);
+            "'CUSA00419','CUSA00411') LIMIT 1;",
+            table);
+
+        if (sqlite3_prepare_v2(db, query, -1, &stmt, NULL) == SQLITE_OK) {
+            if (sqlite3_step(stmt) == SQLITE_ROW) {
+                int current_vis = sqlite3_column_int(stmt, 0);
+                int new_vis = (current_vis == 0) ? 1 : 0;
+
+                char update_sql[1024];
+                snprintf(update_sql, sizeof(update_sql),
+                    "UPDATE %s SET visible = %d WHERE titleId IN ("
+                    "'PPSA03420','PPSA04264','PPSA01721','PPSA04263',"
+                    "'CUSA00419','CUSA00411');",
+                    table, new_vis);
+
+                sqlite3_exec(db, update_sql, NULL, NULL, NULL);
+
+                if (new_vis == 0) {
+                    hid_count++;
+                } else {
+                    unhid_count++;
+                }
+            }
+            sqlite3_finalize(stmt);
+        }
     }
     return 0;
 }
@@ -58,7 +86,7 @@ int main() {
     const char *find_tables = "SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'tbl_appbrowse_%';";
     char *err_msg = NULL;
 
-    if (sqlite3_exec(db, find_tables, table_callback, db, &err_msg) != SQLITE_OK) {
+    if (sqlite3_exec(db, find_tables, toggle_callback, db, &err_msg) != SQLITE_OK) {
         notify("Error updating app.db");
         sqlite3_free(err_msg);
         sqlite3_close(db);
@@ -66,6 +94,14 @@ int main() {
     }
 
     sqlite3_close(db);
-    notify("GTA 5 Hidden! Restart ShellUI or reboot to apply.");
+
+    if (hid_count > 0) {
+        notify("GTA 5 Hidden! Restart ShellUI or reboot to apply.");
+    } else if (unhid_count > 0) {
+        notify("GTA 5 Unhidden! Restart ShellUI or reboot to apply.");
+    } else {
+        notify("GTA 5 Title ID not found in app.db.");
+    }
+
     return 0;
 }
