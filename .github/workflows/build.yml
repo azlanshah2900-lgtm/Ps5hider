@@ -15,7 +15,7 @@ jobs:
       - name: Install Clang and Build Tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang-18 lld-18 llvm-18 make git wget libsqlite3-dev
+          sudo apt-get install -y clang-18 lld-18 llvm-18 make git tcl
 
       - name: Install PS5 Payload SDK
         env:
@@ -25,9 +25,19 @@ jobs:
           cd sdk
           sudo make DESTDIR=/opt/ps5-payload-sdk LLVM_BINDIR=/usr/lib/llvm-18/bin install
 
+      - name: Build SQLite3 Amalgamation
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh repo clone sqlite/sqlite -- --depth 1
+          cd sqlite
+          ./configure
+          make sqlite3.c
+          cp sqlite3.c sqlite3.h ..
+
       - name: Compile ELF Payload
         run: |
-          /opt/ps5-payload-sdk/bin/prospero-clang -O2 -I/usr/include -o homescreen_manager.elf main.c -lsqlite3
+          /opt/ps5-payload-sdk/bin/prospero-clang -O2 -DSQLITE_THREADSAFE=0 -DSQLITE_OMIT_LOAD_EXTENSION -DSQLITE_OMIT_WAL -o homescreen_manager.elf main.c sqlite3.c
 
       - name: Upload Compiled ELF
         uses: actions/upload-artifact@v4
