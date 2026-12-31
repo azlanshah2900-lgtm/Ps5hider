@@ -15,7 +15,7 @@ jobs:
       - name: Install Clang and Build Tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang-18 lld-18 llvm-18 make git wget
+          sudo apt-get install -y clang-18 lld-18 llvm-18 make git wget libsqlite3-dev
 
       - name: Install PS5 Payload SDK
         env:
@@ -27,7 +27,7 @@ jobs:
 
       - name: Compile ELF Payload
         run: |
-          /opt/ps5-payload-sdk/bin/prospero-clang -O2 -o homescreen_manager.elf main.c
+          /opt/ps5-payload-sdk/bin/prospero-clang -O2 -I/usr/include -o homescreen_manager.elf main.c -lsqlite3
 
       - name: Upload Compiled ELF
         uses: actions/upload-artifact@v4
